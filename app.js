@@ -6,16 +6,31 @@ const formats=[
 ['Giro de estúdio','0–2 s: revele a silhueta com luz de recorte. 2–7 s: gire lentamente a base em 90 graus sobre um fundo neutro, mantendo a câmera fixa. 7–8 s: segure o plano mais fiel à foto.'],
 ['Do alto','0–3 s: filme de cima o par sobre um tecido de cor complementar. 3–6 s: mova a câmera em diagonal, aproximando-se do acabamento. 6–8 s: volte ao quadro inicial para criar um loop contínuo.'],
 ['Luz e sombra','0–2 s: uma faixa de luz de janela atravessa o fundo. 2–5 s: a luz alcança o par estático e destaca o relevo. 5–8 s: aproxime a lente do perfil com foco preciso e reflexos naturais.']]
+formats.forEach(row=>row.push(4))
+for(let i=0;i<6;i++)collection.forEach((group,k)=>formats.push([group[i][0],group[i][2],k,group[i]]))
 const examples=['Nike Free RN','Vans Old Skool','Nike Air Force','Puma Suede','Sneaker Pastel','Nike Air Max','Nike Run'].map((name,id)=>({id,name,info:['Vermelho • Corrida','Vinho • Casual','Preto • Urbano','Caramelo • Casual','Rosa • Casual','Branco e laranja','Verde • Corrida'][id],photo:id+'.jpg'}))
 const titles=['Início','Modelos','Calendário','Biblioteca','Histórico'],navIcons=['layout-dashboard','layers-3','calendar-days','library','history']
 const today=()=>Math.floor(Date.UTC(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())/86400000),date=(d,opt)=>new Date(d*86400000).toLocaleDateString('pt-BR',{timeZone:'UTC',...opt}),short=d=>date(d,{weekday:'short',day:'2-digit',month:'short'}).replaceAll('.','').replace(',','').replace(' de ',' '),mod=(n,k)=>(n%k+k)%k
-let day=today(),page=0,offset=0,timer,cloud=null,db,state,auth,api,lock=false
+let day=today(),page=location.hash==="#biblioteca"?3:0,offset=0,timer,cloud=null,db,state,auth,api,lock=false
 const empty=()=>({models:[],start:day,posts:{},saved:[],demo:day})
 const models=()=>state.models.length?state.models:examples
 function plan(d){
-const list=models(),n=d-(state.models.length?state.start:state.demo),m=list[mod(n,list.length)],f=mod(n,formats.length)
+const list=models(),n=d-(state.models.length?state.start:state.demo),m=list[mod(n,list.length)],f=pickFormat(m,n,list.length)
 return {m,f,d}}
-function generate(m,f){return 'Crie um vídeo vertical 9:16 de 8 segundos para Reels, em estilo publicitário realista. Use a foto anexada de '+m.name+(m.info?' ('+m.info+')':'')+' como referência. Preserve exatamente as cores, a forma, os materiais, a sola e as marcas visíveis.\n\n'+formats[f][1]+'\n\nMantenha o mesmo produto em todos os quadros. Sem deformações, textos sobrepostos ou logotipos extras. Use som ambiente discreto, sem narração.'}
+function pickFormat(m,n,count){
+ const index=mod(n,count), round=Math.floor(n/count)
+ const name=(m.name+' '+(m.info||'')).toLowerCase()
+ const available=groups.map((g,k)=>formats.map((row,f)=>({row,f})).filter(({row})=>row[2]===k).filter(({row})=>{
+ if(row[0]==='Laço em detalhe')return /cadar[cç]o/.test(name)
+ if(row[0]==='Tira da sandália')return /sand[aá]lia/.test(name)&&/velcro|fecho de contato/.test(name)
+ if(row[0]==='Abrir e fechar o zíper')return /bota/.test(name)&&/z[ií]per/.test(name)
+ return true
+ }))
+ const options=available[mod(index+round,groups.length)]
+ return options[mod(Math.floor(round/groups.length)+index,options.length)].f
+}
+function generate(m,f,motion=false){if(formats[f][3])return makeText(m,formats[f][3],motion)
+return 'Crie um vídeo vertical 9:16 de 8 segundos para Reels, em estilo publicitário realista. Use a foto anexada de '+m.name+(m.info?' ('+m.info+')':'')+' como referência. Preserve exatamente as cores, a forma, os materiais, a sola e as marcas visíveis.\n\n'+formats[f][1]+'\n\nMantenha o mesmo produto em todos os quadros. Sem deformações, textos sobrepostos ou logotipos extras. Use som ambiente discreto, sem narração.'}
 function msg(s){clearTimeout(timer);$('output').textContent=s;timer=setTimeout(()=>$('output').textContent='',4000)}
 function modal(t,h){$('#box').innerHTML=line('<h2>'+esc(t)+'</h2>',b('x','','dialog.close()','bare'))+h+'<p class="error" role="alert"></p>';if(!dialog.open)dialog.showModal()}
 function fail(s){if(dialog.open)$('.error').textContent=s;else msg(s)}
@@ -28,30 +43,28 @@ if(cloud)await cloud.write(next)
 else await write(next)
 state=next;dialog.close();render();msg(notice)
 }catch(e){fail(e.message==='conflict'?'Há alterações em outro aparelho. Atualize em Minha conta.':'Não foi possível salvar. Confira a conexão, as regras do Firebase ou o espaço disponível.')}finally{lock=false}}
-function go(i){page=i;offset=0;render();window.scrollTo(0,0)}
+function go(i){if(i===3||location.hash==='#biblioteca')history.replaceState(null,'',location.pathname+location.search+(i===3?'#biblioteca':''));page=i;offset=0;render();window.scrollTo(0,0)}
 function card(m,a,sub,d){return '<button class="card" onclick="'+a+'"><img src="'+esc(m.photo)+'" alt="'+esc(m.name)+'">'+(d?'<span class="date">'+short(d)+'</span>':'')+'<div><h3>'+esc(m.name)+'</h3><p>'+esc(sub)+'</p></div></button>'}
 const done=d=>state.posts[d]&&state.posts[d].id===plan(d).m.id
 function render(){
 $('nav').innerHTML=titles.map((v,i)=>b(navIcons[i],v,'go('+i+')',i===page?'on':'')).join('')
 $('footer').innerHTML=b('cloud',cloud?'Conectado':'Modo local','account()')+b('settings-2','Minha conta','account()')
-$('header').innerHTML='<div><h1>'+['Visão geral','Meus modelos','Calendário','Biblioteca de prompts','Histórico'][page]+'</h1><p>'+[date(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase()),'Cadastre os calçados da sua loja.','Planeje seus próximos vídeos.','Edite e copie seus roteiros.','Vídeos marcados como publicados.'][page]+'</p></div><div class="row">'+b('plus','Novo modelo','edit()','black')+b('user-round','','account()','avatar')+'</div>'
+$('header').innerHTML='<div><h1>'+['Visão geral','Meus modelos','Calendário','Biblioteca de prompts','Histórico'][page]+'</h1><p>'+[date(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase()),'Cadastre os calçados da sua loja.','Planeje seus próximos vídeos.','Escolha o calçado, encontre uma cena e copie o prompt.','Vídeos marcados como publicados.'][page]+'</p></div><div class="row">'+b('plus','Novo modelo','edit()','black')+b('user-round','','account()','avatar')+'</div>'
 let {m,f}=plan(day),html='',demo=!state.models.length?'<div class="row muted footnote">Exemplos de demonstração.'+b('','Adicionar meu primeiro modelo','edit()','link')+'</div>':''
 if(page===0){
 html='<div class="hero '+(m.id===0?'':'custom')+'"><img src="'+esc(m.photo)+'" alt="'+esc(m.name)+'"><div class="feature"><div class="tag">'+ic('sparkles')+' SUGESTÃO DO DIA</div><h2>'+esc(m.name)+'</h2><p>'+esc(m.info)+'</p><div class="row details"><span class="row">'+ic('clapperboard')+formats[f][0]+'</span><span class="row">'+ic('clock-3')+'8 s</span><span class="row">'+ic('smartphone')+'9:16</span></div><div class="row actions">'+b('sparkles','Ver prompt','detail(day)')+b('circle-check',done(day)?'Publicado ✓':'Marcar publicado','mark(day)','outline')+'</div></div></div>'+line('<h2>Próximos vídeos</h2>','<div class="row">'+(offset?b('chevron-left','','shiftDays(-4)'):'')+b('chevron-right','','shiftDays(4)')+'</div>').replace('class="line"','class="line between"')+'<div class="cards">'+Array.from({length:4},(_,i)=>{let d=day+1+i+offset,{m,f}=plan(d);return card(m,'detail('+d+')',formats[f][0],d)}).join('')+'</div>'+demo
 }else if(page===1)html=state.models.length?'<div class="cards">'+state.models.map((m,i)=>card(m,'edit('+i+')',m.info||'Editar modelo')).join('')+'</div>': '<article class="center"><h2>Seu catálogo está vazio</h2><p>Adicione uma foto e o nome do primeiro calçado.</p>'+b('plus','Cadastrar modelo','edit()','primary')+'</article>'
 else if(page===2)html=line('<h2>'+short(day+offset)+' — '+short(day+offset+6)+'</h2>','<div class="row">'+(offset?b('chevron-left','','shiftDays(-7)'):'')+b('chevron-right','','shiftDays(7)')+'</div>')+'<br><div class="list">'+Array.from({length:7},(_,i)=>{let d=day+offset+i,{m,f}=plan(d);return '<article class="row"><img class="thumb" src="'+esc(m.photo)+'"><div class="fill"><small>'+short(d)+'</small><h3>'+esc(m.name)+'</h3><p class="muted">'+formats[f][0]+'</p></div>'+b(done(d)?'check':'arrow-right','Prompt','detail('+d+')')+'</article>'}).join('')+'</div>'+demo
-else if(page===3){let list=[...state.saved,...models().flatMap(m=>formats.map(([t],f)=>({title:m.name+' • '+t,text:generate(m,f)})))];window.library=list;html='<input type="search" placeholder="Buscar por modelo ou estilo" aria-label="Buscar prompts" oninput="filterList(this.value)"><br><div class="list">'+list.map((s,i)=>'<article><small>'+(i<state.saved.length?'SALVO POR VOCÊ':'GERADO')+'</small><h3>'+esc(s.title)+'</h3><p>'+esc(s.text)+'</p><div class="row">'+b('copy','Copiar','copyText(library['+i+'].text)')+b('pencil','Editar','changePrompt('+i+')')+(i<state.saved.length?b('trash-2','','removePrompt('+i+')','bare'):'')+'</div></article>').join('')+'</div><p id="none" hidden>Nenhum prompt encontrado.</p>'}
+else if(page===3)html=libraryView()
 else html='<div class="list">'+(Object.keys(state.posts).reverse().map(d=>'<article>'+line('<div><small>'+short(+d)+'</small><h3>'+esc(state.posts[d].name)+'</h3><p>'+state.posts[d].style+'</p></div>',b('','Desfazer','unmark('+d+')'))+'</article>').join('')||'<article class="center">Nenhum vídeo marcado como publicado.</article>')+'</div>'
-$('section').innerHTML=html}
+$('section').innerHTML=html;if(page===3)showLibrary()}
 function shiftDays(n){offset+=n;render()}
-function filterList(v){let n=0;document.querySelectorAll('article').forEach(a=>{a.hidden=!a.textContent.toLowerCase().includes(v.toLowerCase());if(!a.hidden)n++});$('#none').hidden=!!n}
 function mark(d){if(done(d))return unmark(d);let {m,f}=plan(d);save(s=>s.posts[d]={id:m.id,name:m.name,style:formats[f][0]},'Publicação registrada')}
 function unmark(d){save(s=>delete s.posts[d],'Registro removido')}
 async function copyText(s){try{await navigator.clipboard.writeText(s);if(dialog.open)$('#copy').textContent='Copiado!';else msg('Prompt copiado')}catch{fail('Selecione o texto e copie manualmente.')}}
-function detail(d,f=plan(d).f){let m=plan(d).m;modal(m.name,'<p>'+short(d)+' • 8 s • Vertical 9:16</p><label>Estilo do vídeo<select onchange="detail('+d+',+this.value)">'+formats.map(([t],i)=>'<option value="'+i+'" '+(f===i?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+editor(generate(m,f))+'<p>Ao gerar o vídeo, anexe a foto do calçado junto com o prompt.</p>');$('#save').onclick=()=>savePrompt(m.name+' • '+formats[f][0])}
 function editor(t){return '<label>Prompt editável<textarea id="promptText" rows="10" maxlength="4000">'+esc(t)+'</textarea></label><div class="row"><button id="copy" onclick="copyText($(\'#promptText\').value)">'+ic('copy')+'Copiar</button><button class="primary" id="save">Salvar na biblioteca</button></div>'}
-function changePrompt(i){let p=library[i];modal(p.title,editor(p.text));$('#save').onclick=()=>savePrompt(p.title,i)}
-function savePrompt(title,i){let text=$('#promptText').value.trim();if(!text)return fail('Informe o texto.');save(s=>{if(i<s.saved.length)s.saved[i]={title,text};else s.saved.unshift({title,text})},'Prompt salvo')}
+function changePrompt(i){let p=state.saved[i];modal(p.title,editor(p.text));$('#save').onclick=()=>savePrompt(p.title,i)}
+function savePrompt(title,i){let text=$('#promptText').value.trim();if(!text)return fail('Informe o texto.');filterGroup=5;query='';save(s=>{if(i<s.saved.length)s.saved[i]={title,text};else s.saved.unshift({title,text})},'Prompt salvo')}
 function removePrompt(i){if(confirm('Excluir este prompt salvo?'))save(s=>s.saved.splice(i,1),'Prompt excluído')}
 function edit(i){
 let m=state.models[i],photo=m?.photo
@@ -84,7 +97,7 @@ if(!remote){
 let hasLocal=state.models.length||state.saved.length||Object.keys(state.posts).length
 remote=hasLocal&&confirm('Importar o catálogo e os prompts deste navegador para a sua conta?')?state:empty()
 await store.write(remote)}
-state=remote;cloud=store;dialog.close();go(0);msg('Dados sincronizados com o Firebase')}
+state=remote;cloud=store;dialog.close();go(auto?page:0);msg('Dados sincronizados com o Firebase')}
 catch(e){render();if(!auto){account();fail(/permission|denied/i.test(e.message)?'O banco recusou o acesso. Confira as regras e tente novamente.':'Não foi possível sincronizar. Verifique a conexão.')}else msg('Falha na sincronização. Modo local ativo.')}
 finally{lock=false}}
 async function logout(){await fb.logout();location.reload()}
@@ -93,3 +106,48 @@ request.onupgradeneeded=()=>request.result.createObjectStore('data')
 request.onsuccess=async()=>{db=request.result;state=await read();if(!state){state=empty();await write(state)}render();try{user=await fb.ready();if(user)await syncAccount(true)}catch{msg('Modo local ativo.')}}
 request.onerror=()=>msg('Ative o armazenamento do navegador para continuar.')
 setInterval(()=>{if(day!==today()&&!dialog.open){day=today();go(0)}},30000)
+
+let filterGroup=-1,chosenId,query=''
+const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+function libraryView(){
+ const list=models()
+ if(!list.some(m=>m.id===chosenId))chosenId=plan(day).m.id
+ return '<div class="controls"><label>Calçado'+(!state.models.length?' de exemplo':'')+'<select id="modelChoice" onchange="chooseShoe(+this.value)">'+list.map((m,i)=>'<option value="'+i+'" '+(chosenId===m.id?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label><label>Buscar roteiro<input type="search" id="query" placeholder="Ex. caixa, passos, sandália" value="'+esc(query)+'" oninput="findScene(this.value)"></label></div><div id="tabs" class="row"></div><div id="tools" class="line"></div><div id="tips"></div><div id="results"></div>'
+}
+function setGroup(k){filterGroup=k;query='';$('#query').value='';showLibrary()}
+function showLibrary(){
+ const m=models().find(m=>m.id===chosenId)||models()[0]
+ let list=filterGroup===5?state.saved.map((p,i)=>({...p,i})):formats.map((row,f)=>({row,f,title:row[0],text:generate(m,f)})).filter(p=>filterGroup===-1||p.row[2]===filterGroup).sort((a,b)=>a.row[2]-b.row[2])
+ list=list.filter(p=>clean(p.title+' '+p.text+' '+(p.row?groups[p.row[2]]:'')).includes(clean(query)))
+ window.library=list
+ $('#modelChoice').disabled=filterGroup===5;$('#tabs').innerHTML=['Todos',...groups,'Salvos ('+state.saved.length+')'].map((t,i)=>b('',t,'setGroup('+(i-1)+')',filterGroup===i-1?'black':'')).join('')
+ $('#tools').innerHTML='<strong aria-live="polite">'+list.length+(list.length===1?' roteiro':' roteiros')+'</strong><div class="row">'+b('library','Fontes','references()','bare')+b('download','Baixar TXT','downloadText()','bare')+'</div>'
+ $('#tools button:last-child').disabled=!list.length
+ $('#tips').innerHTML=filterGroup===3?'<article class="advice">'+esc(caution)+b('video','Como filmar testes reais','realTests()','link')+'</article>':filterGroup===5?'<p>Suas edições salvas de todos os calçados.</p>':''
+ $('#results').innerHTML=list.map((p,i)=>{
+ if(!p.row)return '<article><h3>'+esc(p.title)+'</h3><p>'+esc(p.text)+'</p><div class="row">'+b('copy','Copiar','copyText(library['+i+'].text)')+b('pencil','Editar','changePrompt('+p.i+')')+b('trash-2','','removePrompt('+p.i+')','bare')+'</div></article>'
+ const [title,action,k,row]=p.row
+ return '<article class="script"><small>'+groups[k]+' · 8 s</small><h3>'+esc(title)+'</h3><p>'+esc(row?row[1]:action)+'</p><div class="row">'+b('clapperboard','Ver prompt','openScene('+p.f+')','black')+b('copy','Copiar','copyText(library['+i+'].text)')+'</div></article>'
+ }).join('')||'<article>Nenhum roteiro encontrado. '+(filterGroup===5?'Abra um prompt e clique em “Salvar na biblioteca”.':'Tente outra busca.')+'</article>'
+}
+function references(){
+ modal('Fontes e exemplos','<p>Os 24 roteiros em português são adaptações originais para vídeos de 8 segundos. Consulte os exemplos e guias usados na pesquisa.</p><ol>'+sources.map(([t,url])=>'<li><a target="_blank" rel="noopener" href="'+url+'">'+t+'</a></li>').join('')+'</ol>')
+}
+function realTests(){modal('Como filmar testes reais','<p>Use estas instruções com material gravado. Preserve os resultados originais na edição.</p>'+shoots.map(([t,s])=>'<h3>'+t+'</h3><p>'+s+'</p>').join(''))}
+function downloadText(){
+ const text=library.map(p=>[p.title,p.row?groups[p.row[2]]:'',p.row?.[3]?.[4]||'',p.row?.[2]===3?caution:'',p.text].filter(Boolean).join('\n\n')).join('\n\n──────────\n\n')
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}));link.download='Passo-Studio-roteiros.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+}
+function detail(d,f=plan(d).f,motion=false){openScene(f,motion,d)}
+function openScene(f,motion=false,d=null){
+ const m=d===null?models().find(x=>x.id===chosenId):plan(d).m
+ const [title,action,k,row]=formats[f]
+ const choose=groups.map((g,idx)=>'<optgroup label="'+g+'">'+formats.map(([t,_,kind],i)=>idx===kind?'<option value="'+i+'" '+(f===i?'selected':'')+'>'+t+'</option>':'').join('')+'</optgroup>').join('')
+ const modes=row?'<div class="row modes">'+b('','Cena completa','openScene('+f+',false,'+d+')',motion?'':'black')+b('','Só movimento','openScene('+f+',true,'+d+')',motion?'black':'')+'</div>':''
+ const hint=motion?'Use uma imagem inicial que já mostre a cena. Configure 8 s e 9:16 no gerador.':row?row[4]:'Anexe a foto do calçado no gerador de vídeo.'
+ modal(m.name,'<p>'+(d===null?'':short(d)+' · ')+groups[k]+' · 8 s · 9:16</p><label>Estilo do vídeo<select onchange="openScene(+this.value,false,'+d+')">'+choose+'</select></label>'+modes+'<p>'+esc(hint)+'</p>'+(k===3?'<p class="advice">'+caution+'</p>':'')+editor(generate(m,f,motion)))
+ $('#save').onclick=()=>savePrompt(m.name+' • '+title+(motion?' • Movimento':''))
+ dialog.scrollTop=0
+}
+function findScene(text){query=text;showLibrary()}
+function chooseShoe(i){chosenId=models()[i].id;showLibrary()}

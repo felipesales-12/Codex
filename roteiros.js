@@ -59,3 +59,25 @@ function makeText(m,row,motion=false){
  const [title,scene,action,sound]=row
  return (motion?'Mantenha o enquadramento inicial, o produto e a luz da referência.':basePrompt(m)+'\n\n'+scene)+'\n\n'+action+'\n\nÁudio: '+sound
 }
+
+const photoGroups=['Catálogo','Nos pés','Detalhes','Lifestyle','Campanhas']
+const photos=[
+ ['Perfil em fundo branco','Um calçado de perfil, ponta para a direita. Fundo branco contínuo e luz difusa. A sola repousa sobre uma sombra suave. Enquadre a peça inteira com margens iguais e preserve as cores neutras.',0,'1:1'],
+ ['Par em três quartos','Sobre fundo cinza-pérola, alinhe os dois pés em diagonal, com um deles um pouco mais à frente. Câmera elevada a 35 graus. Mantenha a frente, a lateral e a abertura bem definidas.',0,'1:1'],
+ ['Vista de cima','Vista perpendicular de um par alinhado sobre papel marfim. Pontas para cima, mesmo espaçamento dos dois lados, luz uniforme e nitidez da ponta ao calcanhar. Mostre a geometria real da parte superior.',0,'1:1'],
+ ['Jeans no provador','Uma pessoa adulta de jeans reto e camiseta lisa usa o par no provador. Enquadramento dos joelhos para baixo com um pé à frente, de perfil, e o outro de frente. A barra termina logo acima do calçado. Luz de janela.',1,'4:5'],
+ ['Pausa no banco','Modelo adulto sentado em banco de madeira clara, com roupa de linho e o par calçado. Pés inteiros no chão, um ligeiramente à frente. Câmera à altura dos tornozelos, piso fosco e fundo suavemente desfocado.',1,'4:5'],
+ ['Look monocromático','Modelo adulto de corpo inteiro com roupa casual lisa em tom neutro, usando o par. Pose natural em três quartos contra parede de estúdio. Mantenha ambos os calçados em foco e reserve uma margem visível abaixo das solas.',1,'9:16'],
+ ['Textura em macro','Macro de um detalhe visível na lateral da referência. Luz suave e rasante revela o relevo do material. Mantenha uma faixa do contorno do produto no quadro para situar o detalhe. Reproduza a textura em escala fiel.',2,'1:1'],
+ ['Linha da sola','Composição lateral bem próxima da união entre a parte superior e a sola. Enquadre a curva dianteira em diagonal com a luz vindo de trás e um rebatedor branco à frente. Preserve o acabamento real da borda.',2,'4:5'],
+ ['Vista traseira','Use uma foto de referência traseira. Posicione os calcanhares do par lado a lado, de costas para a câmera. Fundo areia, luz de recorte suave e foco nos contornos, recortes e detalhes que aparecem na referência.',2,'1:1'],
+ ['Café na calçada','Modelo adulto com o par calçado, sentado à mesa de uma cafeteria. Plano baixo com os calçados nítidos no primeiro plano, pernas de cadeira em segundo plano e fachada desfocada. Luz quente de manhã e cores naturais.',3,'4:5'],
+ ['Arquitetura urbana','Par apoiado em um degrau largo de concreto claro, em diagonal. Câmera baixa com linhas arquitetônicas levando o olhar ao produto. Sombra geométrica no fundo, luz uniforme nos dois calçados.',3,'4:5'],
+ ['Caixa aberta','Vista superior de uma caixa aberta com papel de seda afastado para as bordas. O par aparece inteiro, banhado por luz de janela. Use a embalagem da referência ou uma caixa neutra de cenário, sem acessórios extras.',3,'9:16'],
+ ['Capa de lançamento','Um calçado em três quartos sobre pedestal baixo de bordas arredondadas. Fundo liso em tom complementar ao produto. Luz difusa, sombra curta e espaço livre no terço superior para inserir um título depois.',4,'9:16'],
+ ['Vitrine minimalista','O par sobre blocos foscos de alturas diferentes, com o calçado dianteiro de perfil e o outro na diagonal. Fundo contínuo da mesma cor dos blocos. Deixe respiro à esquerda para composição gráfica posterior.',4,'4:5'],
+ ['Luz de fim de tarde','Natureza-morta com o par em primeiro plano sobre pedra clara. Uma sombra suave de folhas aparece na parede ao fundo. Luz dourada lateral com preenchimento neutro sobre o produto. Deixe o topo livre para uma chamada.',4,'9:16']
+]
+function photoPrompt(m,row){
+ return 'Crie uma fotografia publicitária realista em formato '+row[3]+' de '+m.name+(m.info?' ('+m.info+')':'')+'. Use a foto anexada como referência do produto.\n\n'+row[1]+'\n\nPreserve a silhueta, as proporções, o material, as cores, a sola e as marcas originais. Mostre apenas os detalhes sustentados pelas referências. Mantenha a composição livre de texto sobreposto, marcas-d’água e logotipos extras.'
+}

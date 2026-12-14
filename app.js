@@ -11,7 +11,9 @@ for(let i=0;i<6;i++)collection.forEach((group,k)=>formats.push([group[i][0],grou
 const examples=['Nike Free RN','Vans Old Skool','Nike Air Force','Puma Suede','Sneaker Pastel','Nike Air Max','Nike Run'].map((name,id)=>({id,name,info:['Vermelho • Corrida','Vinho • Casual','Preto • Urbano','Caramelo • Casual','Rosa • Casual','Branco e laranja','Verde • Corrida'][id],photo:id+'.jpg'}))
 const titles=['Início','Modelos','Calendário','Biblioteca','Histórico'],navIcons=['layout-dashboard','layers-3','calendar-days','library','history']
 const today=()=>Math.floor(Date.UTC(new Date().getFullYear(),new Date().getMonth(),new Date().getDate())/86400000),date=(d,opt)=>new Date(d*86400000).toLocaleDateString('pt-BR',{timeZone:'UTC',...opt}),short=d=>date(d,{weekday:'short',day:'2-digit',month:'short'}).replaceAll('.','').replace(',','').replace(' de ',' '),mod=(n,k)=>(n%k+k)%k
-let day=today(),page=location.hash==="#biblioteca"?3:0,offset=0,timer,cloud=null,db,state,auth,api,lock=false
+const isLibrary=()=>['#biblioteca','#videos','#imagens'].includes(location.hash)
+let imageMode=location.hash==='#imagens'
+let day=today(),page=isLibrary()?3:0,offset=0,timer,cloud=null,db,state,auth,api,lock=false
 const empty=()=>({models:[],start:day,posts:{},saved:[],demo:day})
 const models=()=>state.models.length?state.models:examples
 function plan(d){
@@ -43,13 +45,13 @@ if(cloud)await cloud.write(next)
 else await write(next)
 state=next;dialog.close();render();msg(notice)
 }catch(e){fail(e.message==='conflict'?'Há alterações em outro aparelho. Atualize em Minha conta.':'Não foi possível salvar. Confira a conexão, as regras do Firebase ou o espaço disponível.')}finally{lock=false}}
-function go(i){if(i===3||location.hash==='#biblioteca')history.replaceState(null,'',location.pathname+location.search+(i===3?'#biblioteca':''));page=i;offset=0;render();window.scrollTo(0,0)}
+function go(i){if(i===3||isLibrary())history.replaceState(null,'',location.pathname+location.search+(i===3?(imageMode?'#imagens':'#videos'):''));page=i;offset=0;render();window.scrollTo(0,0)}
 function card(m,a,sub,d){return '<button class="card" onclick="'+a+'"><img src="'+esc(m.photo)+'" alt="'+esc(m.name)+'">'+(d?'<span class="date">'+short(d)+'</span>':'')+'<div><h3>'+esc(m.name)+'</h3><p>'+esc(sub)+'</p></div></button>'}
 const done=d=>state.posts[d]&&state.posts[d].id===plan(d).m.id
 function render(){
 $('nav').innerHTML=titles.map((v,i)=>b(navIcons[i],v,'go('+i+')',i===page?'on':'')).join('')
 $('footer').innerHTML=b('cloud',cloud?'Conectado':'Modo local','account()')+b('settings-2','Minha conta','account()')
-$('header').innerHTML='<div><h1>'+['Visão geral','Meus modelos','Calendário','Biblioteca de prompts','Histórico'][page]+'</h1><p>'+[date(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase()),'Cadastre os calçados da sua loja.','Planeje seus próximos vídeos.','Escolha o calçado, encontre uma cena e copie o prompt.','Vídeos marcados como publicados.'][page]+'</p></div><div class="row">'+b('plus','Novo modelo','edit()','black')+b('user-round','','account()','avatar')+'</div>'
+$('header').innerHTML='<div><h1>'+['Visão geral','Meus modelos','Calendário','Biblioteca de prompts','Histórico'][page]+'</h1><p>'+[date(day,{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase()),'Cadastre os calçados da sua loja.','Planeje seus próximos vídeos.','Escolha o calçado e copie um prompt de vídeo ou imagem.','Vídeos marcados como publicados.'][page]+'</p></div><div class="row">'+b('plus','Novo modelo','edit()','black')+b('user-round','','account()','avatar')+'</div>'
 let {m,f}=plan(day),html='',demo=!state.models.length?'<div class="row muted footnote">Exemplos de demonstração.'+b('','Adicionar meu primeiro modelo','edit()','link')+'</div>':''
 if(page===0){
 html='<div class="hero '+(m.id===0?'':'custom')+'"><img src="'+esc(m.photo)+'" alt="'+esc(m.name)+'"><div class="feature"><div class="tag">'+ic('sparkles')+' SUGESTÃO DO DIA</div><h2>'+esc(m.name)+'</h2><p>'+esc(m.info)+'</p><div class="row details"><span class="row">'+ic('clapperboard')+formats[f][0]+'</span><span class="row">'+ic('clock-3')+'8 s</span><span class="row">'+ic('smartphone')+'9:16</span></div><div class="row actions">'+b('sparkles','Ver prompt','detail(day)')+b('circle-check',done(day)?'Publicado ✓':'Marcar publicado','mark(day)','outline')+'</div></div></div>'+line('<h2>Próximos vídeos</h2>','<div class="row">'+(offset?b('chevron-left','','shiftDays(-4)'):'')+b('chevron-right','','shiftDays(4)')+'</div>').replace('class="line"','class="line between"')+'<div class="cards">'+Array.from({length:4},(_,i)=>{let d=day+1+i+offset,{m,f}=plan(d);return card(m,'detail('+d+')',formats[f][0],d)}).join('')+'</div>'+demo
@@ -63,8 +65,8 @@ function mark(d){if(done(d))return unmark(d);let {m,f}=plan(d);save(s=>s.posts[d
 function unmark(d){save(s=>delete s.posts[d],'Registro removido')}
 async function copyText(s){try{await navigator.clipboard.writeText(s);if(dialog.open)$('#copy').textContent='Copiado!';else msg('Prompt copiado')}catch{fail('Selecione o texto e copie manualmente.')}}
 function editor(t){return '<label>Prompt editável<textarea id="promptText" rows="10" maxlength="4000">'+esc(t)+'</textarea></label><div class="row"><button id="copy" onclick="copyText($(\'#promptText\').value)">'+ic('copy')+'Copiar</button><button class="primary" id="save">Salvar na biblioteca</button></div>'}
-function changePrompt(i){let p=state.saved[i];modal(p.title,editor(p.text));$('#save').onclick=()=>savePrompt(p.title,i)}
-function savePrompt(title,i){let text=$('#promptText').value.trim();if(!text)return fail('Informe o texto.');filterGroup=5;query='';save(s=>{if(i<s.saved.length)s.saved[i]={title,text};else s.saved.unshift({title,text})},'Prompt salvo')}
+function changePrompt(i){let p=state.saved[i];modal(p.title,editor(p.text));$('#save').onclick=()=>savePrompt(p.title,i,p.kind)}
+function savePrompt(title,i,kind="video"){let text=$('#promptText').value.trim();if(!text)return fail('Informe o texto.');imageMode=kind==='image';filterGroup=5;query='';save(s=>{if(i<s.saved.length)s.saved[i]={title,text,kind};else s.saved.unshift({title,text,kind})},'Prompt salvo')}
 function removePrompt(i){if(confirm('Excluir este prompt salvo?'))save(s=>s.saved.splice(i,1),'Prompt excluído')}
 function edit(i){
 let m=state.models[i],photo=m?.photo
@@ -112,31 +114,45 @@ const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 function libraryView(){
  const list=models()
  if(!list.some(m=>m.id===chosenId))chosenId=plan(day).m.id
- return '<div class="controls"><label>Calçado'+(!state.models.length?' de exemplo':'')+'<select id="modelChoice" onchange="chooseShoe(+this.value)">'+list.map((m,i)=>'<option value="'+i+'" '+(chosenId===m.id?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label><label>Buscar roteiro<input type="search" id="query" placeholder="Ex. caixa, passos, sandália" value="'+esc(query)+'" oninput="findScene(this.value)"></label></div><div id="tabs" class="row"></div><div id="tools" class="line"></div><div id="tips"></div><div id="results"></div>'
+ const switcher='<div class="mediaSwitch" role="group" aria-label="Tipo de prompt">'+['Vídeos','Imagens'].map((label,i)=>'<button aria-pressed="'+(imageMode===Boolean(i))+'" onclick="switchMedia('+i+')">'+ic(i?'image-plus':'clapperboard')+label+'<span>'+(i?photos.length:formats.length)+'</span></button>').join('')+'</div>'
+ return switcher+'<div class="controls"><label>Calçado'+(!state.models.length?' de exemplo':'')+'<select id="modelChoice" onchange="chooseShoe(+this.value)">'+list.map((m,i)=>'<option value="'+i+'" '+(chosenId===m.id?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label><label>Buscar prompt<input type="search" id="query" placeholder="Ex. caixa, perfil, jeans" value="'+esc(query)+'" oninput="findScene(this.value)"></label></div><div id="tabs" class="row"></div><div id="tools" class="line"></div><div id="tips"></div><div id="results"></div>'
 }
+function switchMedia(i){
+ imageMode=Boolean(i);filterGroup=-1;query='';go(3)
+}
+window.addEventListener('hashchange',()=>{
+ if(!state)return
+ dialog.close()
+ if(isLibrary())switchMedia(location.hash==='#imagens')
+ else if(page===3)go(0)
+})
 function setGroup(k){filterGroup=k;query='';$('#query').value='';showLibrary()}
 function showLibrary(){
  const m=models().find(m=>m.id===chosenId)||models()[0]
- let list=filterGroup===5?state.saved.map((p,i)=>({...p,i})):formats.map((row,f)=>({row,f,title:row[0],text:generate(m,f)})).filter(p=>filterGroup===-1||p.row[2]===filterGroup).sort((a,b)=>a.row[2]-b.row[2])
- list=list.filter(p=>clean(p.title+' '+p.text+' '+(p.row?groups[p.row[2]]:'')).includes(clean(query)))
+ const categories=imageMode?photoGroups:groups
+ const saved=state.saved.map((p,i)=>({...p,i})).filter(p=>(p.kind==='image')===imageMode)
+ const items=imageMode?photos:formats
+ let list=filterGroup===5?saved:items.map((row,f)=>({row,f,title:row[0],text:imageMode?photoPrompt(m,row):generate(m,f)})).filter(p=>filterGroup===-1||p.row[2]===filterGroup).sort((a,b)=>a.row[2]-b.row[2])
+ list=list.filter(p=>clean(p.title+' '+p.text+' '+(p.row?categories[p.row[2]]:'')).includes(clean(query)))
  window.library=list
- $('#modelChoice').disabled=filterGroup===5;$('#tabs').innerHTML=['Todos',...groups,'Salvos ('+state.saved.length+')'].map((t,i)=>b('',t,'setGroup('+(i-1)+')',filterGroup===i-1?'black':'')).join('')
- $('#tools').innerHTML='<strong aria-live="polite">'+list.length+(list.length===1?' roteiro':' roteiros')+'</strong><div class="row">'+b('library','Fontes','references()','bare')+b('download','Baixar TXT','downloadText()','bare')+'</div>'
+ $('#modelChoice').disabled=filterGroup===5;$('#tabs').innerHTML=['Todos',...categories,'Salvos ('+saved.length+')'].map((t,i)=>b('',t,'setGroup('+(i-1)+')',filterGroup===i-1?'black':'')).join('')
+ $('#tools').innerHTML='<strong aria-live="polite">'+list.length+(list.length===1?' prompt':' prompts')+'</strong><div class="row">'+(imageMode?'':b('library','Fontes','references()','bare'))+b('download','Baixar TXT','downloadText()','bare')+'</div>'
  $('#tools button:last-child').disabled=!list.length
- $('#tips').innerHTML=filterGroup===3?'<article class="advice">'+esc(caution)+b('video','Como filmar testes reais','realTests()','link')+'</article>':filterGroup===5?'<p>Suas edições salvas de todos os calçados.</p>':''
+ $('#tips').innerHTML=!imageMode&&filterGroup===3?'<article class="advice">'+esc(caution)+b('video','Como filmar testes reais','realTests()','link')+'</article>':filterGroup===5?'<p>Suas edições salvas de todos os calçados.</p>':''
  $('#results').innerHTML=list.map((p,i)=>{
  if(!p.row)return '<article><h3>'+esc(p.title)+'</h3><p>'+esc(p.text)+'</p><div class="row">'+b('copy','Copiar','copyText(library['+i+'].text)')+b('pencil','Editar','changePrompt('+p.i+')')+b('trash-2','','removePrompt('+p.i+')','bare')+'</div></article>'
  const [title,action,k,row]=p.row
+ if(imageMode)return '<article class="script"><small>'+photoGroups[k]+' · '+row+'</small><h3>'+esc(title)+'</h3><p>'+esc(action)+'</p><div class="row">'+b('image-plus','Ver prompt','openPhoto('+p.f+')','black')+b('copy','Copiar','copyText(library['+i+'].text)')+'</div></article>'
  return '<article class="script"><small>'+groups[k]+' · 8 s</small><h3>'+esc(title)+'</h3><p>'+esc(row?row[1]:action)+'</p><div class="row">'+b('clapperboard','Ver prompt','openScene('+p.f+')','black')+b('copy','Copiar','copyText(library['+i+'].text)')+'</div></article>'
- }).join('')||'<article>Nenhum roteiro encontrado. '+(filterGroup===5?'Abra um prompt e clique em “Salvar na biblioteca”.':'Tente outra busca.')+'</article>'
+ }).join('')||'<article>Nenhum prompt encontrado. '+(filterGroup===5?'Abra um prompt e clique em “Salvar na biblioteca”.':'Tente outra busca.')+'</article>'
 }
 function references(){
  modal('Fontes e exemplos','<p>Os 24 roteiros em português são adaptações originais para vídeos de 8 segundos. Consulte os exemplos e guias usados na pesquisa.</p><ol>'+sources.map(([t,url])=>'<li><a target="_blank" rel="noopener" href="'+url+'">'+t+'</a></li>').join('')+'</ol>')
 }
 function realTests(){modal('Como filmar testes reais','<p>Use estas instruções com material gravado. Preserve os resultados originais na edição.</p>'+shoots.map(([t,s])=>'<h3>'+t+'</h3><p>'+s+'</p>').join(''))}
 function downloadText(){
- const text=library.map(p=>[p.title,p.row?groups[p.row[2]]:'',p.row?.[3]?.[4]||'',p.row?.[2]===3?caution:'',p.text].filter(Boolean).join('\n\n')).join('\n\n──────────\n\n')
- const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}));link.download='Passo-Studio-roteiros.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
+ const text=library.map(p=>[p.title,p.row?(imageMode?photoGroups:groups)[p.row[2]]:'',imageMode?'':p.row?.[3]?.[4]||'',!imageMode&&p.row?.[2]===3?caution:'',p.text].filter(Boolean).join('\n\n')).join('\n\n──────────\n\n')
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}));link.download=imageMode?'Passo-Studio-imagens.txt':'Passo-Studio-videos.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
 }
 function detail(d,f=plan(d).f,motion=false){openScene(f,motion,d)}
 function openScene(f,motion=false,d=null){
@@ -151,3 +167,10 @@ function openScene(f,motion=false,d=null){
 }
 function findScene(text){query=text;showLibrary()}
 function chooseShoe(i){chosenId=models()[i].id;showLibrary()}
+function openPhoto(f){
+ const m=models().find(x=>x.id===chosenId)
+ const row=photos[f]
+ modal(row[0],'<p>'+esc(m.name)+' · '+photoGroups[row[2]]+' · '+row[3]+'</p><p>Anexe a foto do calçado ao usar este prompt no gerador de imagens.</p>'+editor(photoPrompt(m,row)))
+ $('#save').onclick=()=>savePrompt(m.name+' • '+row[0],undefined,'image')
+ dialog.scrollTop=0
+}

@@ -24,13 +24,10 @@ function write(v){return new Promise((resolve,reject)=>{let t=db.transaction('da
 async function save(change,notice){
 if(lock)return;lock=true
 try{let next=structuredClone(state);change(next)
-if(cloud){let batch=api.writeBatch(cloud.db),ref=id=>api.doc(cloud.db,'users',cloud.uid,'studio',id)
-for(let m of state.models)if(!next.models.some(x=>x.id===m.id))batch.delete(ref(m.id))
-for(let m of next.models)if(!state.models.some(x=>JSON.stringify(x)===JSON.stringify(m)))batch.set(ref(m.id),m)
-batch.set(ref('index'),{...next,models:next.models.map(m=>m.id)});await batch.commit()}
+if(cloud)await cloud.write(next)
 else await write(next)
 state=next;dialog.close();render();msg(notice)
-}catch(e){fail('Não foi possível salvar. Confira a conexão, as regras do Firebase ou o espaço disponível.')}finally{lock=false}}
+}catch(e){fail(e.message==='conflict'?'Há alterações em outro aparelho. Atualize em Minha conta.':'Não foi possível salvar. Confira a conexão, as regras do Firebase ou o espaço disponível.')}finally{lock=false}}
 function go(i){page=i;offset=0;render();window.scrollTo(0,0)}
 function card(m,a,sub,d){return '<button class="card" onclick="'+a+'"><img src="'+esc(m.photo)+'" alt="'+esc(m.name)+'">'+(d?'<span class="date">'+short(d)+'</span>':'')+'<div><h3>'+esc(m.name)+'</h3><p>'+esc(sub)+'</p></div></button>'}
 const done=d=>state.posts[d]&&state.posts[d].id===plan(d).m.id
@@ -64,27 +61,35 @@ try{let img=await createImageBitmap(file),c=document.createElement('canvas'),k=M
 $('form').onsubmit=e=>{e.preventDefault();let name=$('#name').value.trim(),info=$('#info').value.trim();if(!photo||photo.length>900000||!name)return fail('Informe o nome e uma foto válida de tamanho menor.');let item={id:m?.id||crypto.randomUUID(),name,info,photo};save(s=>{if(m)s.models[i]=item;else{if(!s.models.length){s.start=day;s.posts={}}s.models.push(item)}},'Modelo salvo. Prompts disponíveis na biblioteca.')}
 }
 function removeModel(i){if(confirm('Remover o modelo e seus prompts automáticos? Os prompts salvos manualmente serão mantidos.'))save(s=>s.models.splice(i,1),'Modelo excluído')}
+let user=null
+const fb=PassoFirebase
 function account(){
-if(cloud)return modal('Minha conta','<p>'+esc(auth.currentUser.email)+'</p><p>Dados salvos no Firebase.</p>'+b('log-out','Sair','logout()','black'))
-modal('Minha conta','<p>Modo local. Os dados ficam neste navegador. Ao entrar no Firebase, você verá o catálogo da conta.</p><form><label>E-mail<input id="email" type="email" required autocomplete="username"></label><label>Senha<input id="pass" type="password" minlength="8" required autocomplete="current-password"></label><details '+(!localStorage.passoConfig?'open':'')+'><summary>Configurar Firebase</summary><label>Configuração pública do app Web (JSON)<textarea id="config" placeholder=\'{"apiKey":"…","projectId":"…","appId":"…"}\'>'+esc(localStorage.passoConfig)+'</textarea></label><p>Use um projeto com e-mail e senha habilitados e regras privadas no Firestore. Nunca insira chaves privadas.</p></details><button class="black">Entrar</button><button value="new">Criar conta</button></form>')
-$('form').onsubmit=async e=>{e.preventDefault();let email=$('#email').value.trim(),password=$('#pass').value,create=e.submitter.value==='new'
-try{let c=JSON.parse($('#config').value.replace(/([,{]\s*)(\w+)\s*:/g,'$1"$2":').replace(/,\s*}/g,'}'));if(!c.apiKey||!c.projectId||!c.appId||c.private_key||!/^[-a-z0-9]+$/.test(c.projectId))throw Error()
-localStorage.passoConfig=JSON.stringify({apiKey:c.apiKey,projectId:c.projectId,appId:c.appId,authDomain:c.projectId+'.firebaseapp.com'})
-await connect(email,password,create)}catch(e){fail(e.code?'Não foi possível acessar a conta. Confira o login e as permissões do Firebase. '+e.code:'Confira a configuração pública do Firebase e a conexão.')}}}
-async function connect(email,password,create){
-let c=JSON.parse(localStorage.passoConfig),base='https://www.gstatic.com/firebasejs/11.10.0/firebase-', [core,a,fire]=await Promise.all(['app','auth','firestore'].map(n=>import(base+n+'.js'))),app=core.initializeApp(c,c.projectId)
-api=fire;auth=a.getAuth(app);await auth.authStateReady()
-if(email)await (create?a.createUserWithEmailAndPassword:a.signInWithEmailAndPassword)(auth,email,password)
-if(!auth.currentUser)return
-let uid=auth.currentUser.uid,db=fire.getFirestore(app),docs=await fire.getDocs(fire.collection(db,'users',uid,'studio')),data={};docs.forEach(doc=>data[doc.id]=doc.data())
-let next=data.index||empty();next.models=next.models.map(id=>data[id]).filter(Boolean)
-if(!data.index){if(state.models.length&&confirm('Copiar os modelos locais e prompts para a nova conta?'))next=structuredClone(state)
-let batch=fire.writeBatch(db);for(let m of next.models)batch.set(fire.doc(db,'users',uid,'studio',m.id),m)
-batch.set(fire.doc(db,'users',uid,'studio','index'),{...next,models:next.models.map(m=>m.id)});await batch.commit()}
-state=next;cloud={db,uid};dialog.close();go(0)}
-async function logout(){await auth.signOut();location.reload()}
+if(user){
+modal('Minha conta','<p>'+esc(user.email)+'</p>'+(cloud?'<p>Catálogo conectado ao Firebase.</p>':'<p>Login confirmado. A sincronização está pendente. Por enquanto, os dados ficam neste navegador.</p><p><a target="_blank" rel="noopener" href="https://console.firebase.google.com/project/postduct/database/postduct-default-rtdb/rules">Abrir regras do Firebase</a> · <a target="_blank" href="https://github.com/felipesales-12/Codex/blob/passo-studio/database.rules.json">Ver regras</a></p>')+b('refresh-cw',cloud?'Atualizar da nuvem':'Tentar sincronizar','syncAccount()','black')+b('log-out','Sair','logout()'))
+return}
+modal('Entrar na conta','<p>Use sua conta do Passo Studio para sincronizar os modelos e prompts.</p><form><label>E-mail<input id="email" type="email" required autocomplete="username"></label><label>Senha<input id="pass" type="password" required autocomplete="current-password"></label><button class="black">Entrar</button></form>'+b('','Redefinir senha','resetPassword()','link')+'<p>O modo local guarda dados apenas neste navegador.</p>')
+$('form').onsubmit=async e=>{e.preventDefault();let btn=$('form button');btn.disabled=true;btn.textContent='Entrando…'
+try{user=await fb.login($('#email').value.trim(),$('#pass').value);await syncAccount()}
+catch(e){fail(e.code==='auth/invalid-credential'?'Confira o e-mail e a senha.':'Falha no login. Confira a conexão e tente novamente.');btn.disabled=false;btn.textContent='Entrar'}}}
+async function resetPassword(){
+let el=$('#email');if(!el.reportValidity())return
+try{await fb.reset(el.value.trim());fail('Confira seu e-mail para redefinir a senha.')}catch{fail('Não foi possível solicitar a redefinição. Tente novamente.')}}
+async function syncAccount(auto=false){
+if(lock||!user)return
+lock=true
+if(!auto)modal('Sincronização','<p>Conferindo acesso ao catálogo…</p>')
+try{
+let store=fb.store(user.uid),remote=await store.read()
+if(!remote){
+let hasLocal=state.models.length||state.saved.length||Object.keys(state.posts).length
+remote=hasLocal&&confirm('Importar o catálogo e os prompts deste navegador para a sua conta?')?state:empty()
+await store.write(remote)}
+state=remote;cloud=store;dialog.close();go(0);msg('Dados sincronizados com o Firebase')}
+catch(e){render();if(!auto){account();fail(/permission|denied/i.test(e.message)?'O banco recusou o acesso. Confira as regras e tente novamente.':'Não foi possível sincronizar. Verifique a conexão.')}else msg('Falha na sincronização. Modo local ativo.')}
+finally{lock=false}}
+async function logout(){await fb.logout();location.reload()}
 let request=indexedDB.open('passoStudio',1)
 request.onupgradeneeded=()=>request.result.createObjectStore('data')
-request.onsuccess=async()=>{db=request.result;state=await read();if(!state){state=empty();await write(state)}render();if(localStorage.passoConfig)try{await connect()}catch{msg('Firebase indisponível. Modo local ativo.')}}
+request.onsuccess=async()=>{db=request.result;state=await read();if(!state){state=empty();await write(state)}render();try{user=await fb.ready();if(user)await syncAccount(true)}catch{msg('Modo local ativo.')}}
 request.onerror=()=>msg('Ative o armazenamento do navegador para continuar.')
 setInterval(()=>{if(day!==today()&&!dialog.open){day=today();go(0)}},30000)
